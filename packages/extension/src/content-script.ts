@@ -104,10 +104,10 @@ function createModal(): void {
         </div>
         <div id="hint" style="margin-top:24px;font-size:13px;color:#555;line-height:1.4;font-family:Arial,Helvetica,sans-serif;"></div>
         <div style="display:flex;flex-direction:column;gap:12px;margin-top:24px;">
-          <button id="meal-break-btn" style="all:initial;width:100%;padding:12px 24px;background:#2d4a3e;border:1px solid #3d6a4e;border-radius:8px;color:#8fbc8f;font-family:Arial,Helvetica,sans-serif;font-size:13px;cursor:pointer;transition:all 0.2s;text-align:center;">
+          <button id="meal-break-btn" style="all:initial;display:block;width:100%;padding:12px 24px;background:#2d4a3e;border:1px solid #3d6a4e;border-radius:8px;color:#8fbc8f;font-family:Arial,Helvetica,sans-serif;font-size:13px;cursor:pointer;transition:all 0.2s;text-align:center;box-sizing:border-box;">
             Take a break · 15 min
           </button>
-          <button id="bypass-btn" style="all:initial;padding:12px 24px;background:#333;border:1px solid #444;border-radius:8px;color:#888;font-family:Arial,Helvetica,sans-serif;font-size:13px;cursor:pointer;transition:all 0.2s;">
+          <button id="bypass-btn" style="all:initial;display:block;width:100%;padding:12px 24px;background:#333;border:1px solid #444;border-radius:8px;color:#888;font-family:Arial,Helvetica,sans-serif;font-size:13px;cursor:pointer;transition:all 0.2s;text-align:center;box-sizing:border-box;">
             Give me 5 minutes (1x per day)
           </button>
         </div>
