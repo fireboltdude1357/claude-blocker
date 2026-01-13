@@ -12,6 +12,7 @@ interface PublicState {
   waitingForInput: number;
   blocked: boolean;
   bypassActive: boolean;
+  mealBreakActive: boolean;
 }
 
 // Track current state so we can re-render if modal gets removed
@@ -19,6 +20,40 @@ let lastKnownState: PublicState | null = null;
 let shouldBeBlocked = false;
 let blockedDomains: string[] = [];
 let toastDismissed = false;
+let previousWorking: number | null = null;
+
+// Play a ding sound using Web Audio API
+function playDing(): void {
+  try {
+    const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+
+    // Create oscillator for the main tone
+    const oscillator = audioContext.createOscillator();
+    const gainNode = audioContext.createGain();
+
+    oscillator.connect(gainNode);
+    gainNode.connect(audioContext.destination);
+
+    // Pleasant ding frequency (E5 note)
+    oscillator.frequency.setValueAtTime(659.25, audioContext.currentTime);
+    oscillator.type = "sine";
+
+    // Quick fade in and out for a clean ding
+    gainNode.gain.setValueAtTime(0, audioContext.currentTime);
+    gainNode.gain.linearRampToValueAtTime(0.3, audioContext.currentTime + 0.01);
+    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
+
+    oscillator.start(audioContext.currentTime);
+    oscillator.stop(audioContext.currentTime + 0.5);
+
+    // Clean up
+    oscillator.onended = () => {
+      audioContext.close();
+    };
+  } catch {
+    // Audio not supported or blocked, fail silently
+  }
+}
 
 // Load domains from storage
 function loadDomains(): Promise<string[]> {
@@ -68,9 +103,14 @@ function createModal(): void {
           <span id="status" style="color:#666;font-size:14px;font-family:Arial,Helvetica,sans-serif;">...</span>
         </div>
         <div id="hint" style="margin-top:24px;font-size:13px;color:#555;line-height:1.4;font-family:Arial,Helvetica,sans-serif;"></div>
-        <button id="bypass-btn" style="all:initial;margin-top:24px;padding:12px 24px;background:#333;border:1px solid #444;border-radius:8px;color:#888;font-family:Arial,Helvetica,sans-serif;font-size:13px;cursor:pointer;transition:all 0.2s;">
-          Give me 5 minutes (1x per day)
-        </button>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:24px;">
+          <button id="meal-break-btn" style="all:initial;width:100%;padding:12px 24px;background:#2d4a3e;border:1px solid #3d6a4e;border-radius:8px;color:#8fbc8f;font-family:Arial,Helvetica,sans-serif;font-size:13px;cursor:pointer;transition:all 0.2s;text-align:center;">
+            Take a break · 15 min
+          </button>
+          <button id="bypass-btn" style="all:initial;padding:12px 24px;background:#333;border:1px solid #444;border-radius:8px;color:#888;font-family:Arial,Helvetica,sans-serif;font-size:13px;cursor:pointer;transition:all 0.2s;">
+            Give me 5 minutes (1x per day)
+          </button>
+        </div>
       </div>
     </div>
   `;
@@ -114,6 +154,56 @@ function createModal(): void {
     });
   }
 
+  // Wire up meal break button
+  const mealBreakBtn = shadow.getElementById("meal-break-btn");
+  if (mealBreakBtn) {
+    // Check status and update button text
+    chrome.runtime.sendMessage({ type: "GET_MEAL_BREAK_STATUS" }, (status) => {
+      if (status) {
+        if (status.mealBreakActive) {
+          mealBreakBtn.textContent = "Break active";
+          (mealBreakBtn as HTMLButtonElement).disabled = true;
+          mealBreakBtn.style.opacity = "0.5";
+          mealBreakBtn.style.cursor = "not-allowed";
+        } else if (status.remaining <= 0) {
+          mealBreakBtn.textContent = "No breaks remaining today";
+          (mealBreakBtn as HTMLButtonElement).disabled = true;
+          mealBreakBtn.style.opacity = "0.5";
+          mealBreakBtn.style.cursor = "not-allowed";
+        } else {
+          mealBreakBtn.textContent = `Take a break · 15 min (${status.remaining}/${status.limit})`;
+        }
+      }
+    });
+
+    mealBreakBtn.addEventListener("click", () => {
+      chrome.runtime.sendMessage({ type: "ACTIVATE_MEAL_BREAK" }, (response) => {
+        if (response?.success) {
+          removeModal();
+        } else if (response?.reason) {
+          mealBreakBtn.textContent = response.reason;
+          (mealBreakBtn as HTMLButtonElement).disabled = true;
+          mealBreakBtn.style.opacity = "0.5";
+          mealBreakBtn.style.cursor = "not-allowed";
+        }
+      });
+    });
+
+    // Hover effect
+    mealBreakBtn.addEventListener("mouseenter", () => {
+      if (!(mealBreakBtn as HTMLButtonElement).disabled) {
+        mealBreakBtn.style.background = "#3d6a4e";
+        mealBreakBtn.style.color = "#a0d0a0";
+      }
+    });
+    mealBreakBtn.addEventListener("mouseleave", () => {
+      if (!(mealBreakBtn as HTMLButtonElement).disabled) {
+        mealBreakBtn.style.background = "#2d4a3e";
+        mealBreakBtn.style.color = "#8fbc8f";
+      }
+    });
+  }
+
   // Mount to documentElement (html) instead of body - more resilient to React hydration
   document.documentElement.appendChild(container);
 }
@@ -154,8 +244,32 @@ function removeToast(): void {
   getToast()?.remove();
 }
 
+// Exit fullscreen if active
+function exitFullscreenIfActive(): void {
+  const fullscreenElement =
+    document.fullscreenElement ||
+    (document as any).webkitFullscreenElement ||
+    (document as any).mozFullScreenElement ||
+    (document as any).msFullscreenElement;
+
+  if (fullscreenElement) {
+    if (document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    } else if ((document as any).webkitExitFullscreen) {
+      (document as any).webkitExitFullscreen();
+    } else if ((document as any).mozCancelFullScreen) {
+      (document as any).mozCancelFullScreen();
+    } else if ((document as any).msExitFullscreen) {
+      (document as any).msExitFullscreen();
+    }
+  }
+}
+
 // Pause all video players on the page
 function pauseAllVideos(): void {
+  // Exit fullscreen first so the modal is visible
+  exitFullscreenIfActive();
+
   // Find all video elements on the page
   const videos = document.querySelectorAll("video");
   videos.forEach((video) => {
@@ -274,6 +388,12 @@ function renderError(): void {
 
 // Handle state updates from service worker
 function handleState(state: PublicState): void {
+  // Play ding when Claude finishes working (transitions from working to idle)
+  if (previousWorking !== null && previousWorking > 0 && state.working === 0 && state.serverConnected) {
+    playDing();
+  }
+  previousWorking = state.working;
+
   lastKnownState = state;
 
   if (!isBlockedDomain()) {

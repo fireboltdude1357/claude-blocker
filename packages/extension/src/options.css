@@ -408,6 +408,99 @@ section {
   content: "No blocked sites yet";
 }
 
+/* Meal Break Section */
+.meal-break-section {
+  background: linear-gradient(135deg, var(--bg-base), #0d1a15);
+}
+
+.meal-break-section .section-header {
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.break-config {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.break-config label {
+  white-space: nowrap;
+}
+
+.break-config input {
+  width: 60px;
+  padding: 8px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--text-primary);
+  text-align: center;
+  outline: none;
+  transition: all 0.2s ease;
+}
+
+.break-config input:focus {
+  border-color: var(--accent-green);
+}
+
+.break-config input::-webkit-inner-spin-button,
+.break-config input::-webkit-outer-spin-button {
+  opacity: 1;
+}
+
+.meal-break-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 18px 24px;
+  background: var(--bg-surface);
+  border: 1px solid #2d5a3e;
+  border-radius: 12px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  color: #8fbc8f;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.meal-break-btn:hover:not(:disabled) {
+  background: #1a3a2a;
+  border-color: #3d7a4e;
+  color: #a0d0a0;
+}
+
+.meal-break-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.meal-break-btn.active {
+  background: linear-gradient(135deg, #0d3a25, #1a5a35);
+  border-color: var(--accent-green);
+  color: #fff;
+  opacity: 1;
+}
+
+.meal-break-btn svg {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.meal-break-status {
+  text-align: center;
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
 /* Bypass Section */
 .bypass-section {
   background: linear-gradient(135deg, var(--bg-base), var(--bg-elevated));

@@ -16,6 +16,14 @@ interface BypassStatus {
   bypassUntil: number | null;
 }
 
+interface MealBreakStatus {
+  limit: number;
+  usedToday: number;
+  remaining: number;
+  mealBreakActive: boolean;
+  mealBreakUntil: number | null;
+}
+
 // Elements
 const statusIndicator = document.getElementById("status-indicator") as HTMLElement;
 const statusText = document.getElementById("status-text") as HTMLElement;
@@ -30,8 +38,13 @@ const siteCount = document.getElementById("site-count") as HTMLElement;
 const bypassBtn = document.getElementById("bypass-btn") as HTMLButtonElement;
 const bypassText = document.getElementById("bypass-text") as HTMLElement;
 const bypassStatus = document.getElementById("bypass-status") as HTMLElement;
+const mealBreakBtn = document.getElementById("meal-break-btn") as HTMLButtonElement;
+const mealBreakText = document.getElementById("meal-break-text") as HTMLElement;
+const mealBreakStatusEl = document.getElementById("meal-break-status") as HTMLElement;
+const mealBreakLimitInput = document.getElementById("meal-break-limit") as HTMLInputElement;
 
 let bypassCountdown: ReturnType<typeof setInterval> | null = null;
+let mealBreakCountdown: ReturnType<typeof setInterval> | null = null;
 let currentDomains: string[] = [];
 
 // Load domains from storage
@@ -218,6 +231,48 @@ function updateBypassButton(status: BypassStatus): void {
   }
 }
 
+// Update meal break button state
+function updateMealBreakButton(status: MealBreakStatus): void {
+  if (mealBreakCountdown) {
+    clearInterval(mealBreakCountdown);
+    mealBreakCountdown = null;
+  }
+
+  // Update the limit input
+  mealBreakLimitInput.value = String(status.limit);
+
+  if (status.mealBreakActive && status.mealBreakUntil) {
+    mealBreakBtn.disabled = true;
+    mealBreakBtn.classList.add("active");
+
+    const updateCountdown = () => {
+      const remaining = Math.max(0, Math.ceil((status.mealBreakUntil! - Date.now()) / 1000));
+      const minutes = Math.floor(remaining / 60);
+      const seconds = remaining % 60;
+      mealBreakText.textContent = `Break Active · ${minutes}:${seconds.toString().padStart(2, "0")}`;
+
+      if (remaining <= 0) {
+        if (mealBreakCountdown) clearInterval(mealBreakCountdown);
+        refreshState();
+      }
+    };
+
+    updateCountdown();
+    mealBreakCountdown = setInterval(updateCountdown, 1000);
+    mealBreakStatusEl.textContent = `${status.remaining} break${status.remaining !== 1 ? "s" : ""} remaining today`;
+  } else if (status.remaining <= 0) {
+    mealBreakBtn.disabled = true;
+    mealBreakBtn.classList.remove("active");
+    mealBreakText.textContent = "No Breaks Left";
+    mealBreakStatusEl.textContent = "Resets at midnight";
+  } else {
+    mealBreakBtn.disabled = false;
+    mealBreakBtn.classList.remove("active");
+    mealBreakText.textContent = "Take a Break";
+    mealBreakStatusEl.textContent = `${status.remaining} of ${status.limit} break${status.limit !== 1 ? "s" : ""} remaining today`;
+  }
+}
+
 // Refresh state from service worker
 function refreshState(): void {
   chrome.runtime.sendMessage({ type: "GET_STATE" }, (state: ExtensionState) => {
@@ -229,6 +284,12 @@ function refreshState(): void {
   chrome.runtime.sendMessage({ type: "GET_BYPASS_STATUS" }, (status: BypassStatus) => {
     if (status) {
       updateBypassButton(status);
+    }
+  });
+
+  chrome.runtime.sendMessage({ type: "GET_MEAL_BREAK_STATUS" }, (status: MealBreakStatus) => {
+    if (status) {
+      updateMealBreakButton(status);
     }
   });
 }
@@ -247,6 +308,25 @@ bypassBtn.addEventListener("click", () => {
       bypassStatus.textContent = response.reason;
     }
   });
+});
+
+mealBreakBtn.addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "ACTIVATE_MEAL_BREAK" }, (response) => {
+    if (response?.success) {
+      refreshState();
+    } else if (response?.reason) {
+      mealBreakStatusEl.textContent = response.reason;
+    }
+  });
+});
+
+mealBreakLimitInput.addEventListener("change", () => {
+  const limit = parseInt(mealBreakLimitInput.value, 10);
+  if (limit >= 1 && limit <= 10) {
+    chrome.runtime.sendMessage({ type: "SET_MEAL_BREAK_LIMIT", limit }, () => {
+      refreshState();
+    });
+  }
 });
 
 // Listen for state broadcasts
