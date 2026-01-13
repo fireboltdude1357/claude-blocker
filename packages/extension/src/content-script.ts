@@ -154,15 +154,62 @@ function removeToast(): void {
   getToast()?.remove();
 }
 
+// Pause all video players on the page
+function pauseAllVideos(): void {
+  // Find all video elements on the page
+  const videos = document.querySelectorAll("video");
+  videos.forEach((video) => {
+    if (!video.paused) {
+      video.pause();
+    }
+  });
+
+  // Also check iframes for same-origin video content
+  const iframes = document.querySelectorAll("iframe");
+  iframes.forEach((iframe) => {
+    try {
+      const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
+      if (iframeDoc) {
+        const iframeVideos = iframeDoc.querySelectorAll("video");
+        iframeVideos.forEach((video) => {
+          if (!video.paused) {
+            video.pause();
+          }
+        });
+      }
+    } catch {
+      // Cross-origin iframe, can't access - that's fine
+    }
+  });
+}
+
+// Listen for video play events and pause immediately if blocking is active
+function setupVideoPlayListener(): void {
+  document.addEventListener(
+    "play",
+    (event) => {
+      if (shouldBeBlocked && event.target instanceof HTMLVideoElement) {
+        event.target.pause();
+      }
+    },
+    true // Use capture phase to catch event before it propagates
+  );
+}
+
 // Watch for our modal being removed by the page and re-add it
+// Also watch for new video elements that start playing while blocked
 function setupMutationObserver(): void {
   const observer = new MutationObserver(() => {
-    if (shouldBeBlocked && !getModal()) {
-      // Modal was removed but should exist - re-create it
-      createModal();
-      if (lastKnownState) {
-        renderState(lastKnownState);
+    if (shouldBeBlocked) {
+      // Re-create modal if it was removed
+      if (!getModal()) {
+        createModal();
+        if (lastKnownState) {
+          renderState(lastKnownState);
+        }
       }
+      // Pause any videos that might have started playing
+      pauseAllVideos();
     }
   });
 
@@ -249,6 +296,7 @@ function handleState(state: PublicState): void {
     shouldBeBlocked = true;
     createModal();
     renderState(state);
+    pauseAllVideos();
   } else {
     shouldBeBlocked = false;
     removeModal();
@@ -289,6 +337,7 @@ async function init(): Promise<void> {
 
   if (isBlockedDomain()) {
     setupMutationObserver();
+    setupVideoPlayListener();
     createModal();
     requestState();
   }

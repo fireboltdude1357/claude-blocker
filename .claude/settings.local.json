@@ -5,7 +5,10 @@
       "Bash(pnpm typecheck:*)",
       "Bash(pnpm run zip:*)",
       "Bash(ls:*)",
-      "Bash(openssl rsa:*)"
+      "Bash(openssl rsa:*)",
+      "Bash(tree:*)",
+      "Bash(npm run build:*)",
+      "Bash(pnpm install:*)"
     ]
   }
 }
