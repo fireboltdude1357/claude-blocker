@@ -22,11 +22,11 @@ let blockedDomains: string[] = [];
 let toastDismissed = false;
 let previousWorking: number | null = null;
 let dingVolume = 0.3; // Default volume (0-1)
+let previousWaitingForInput: number | null = null;
 
 // Play a ding sound using Web Audio API
 function playDing(): void {
-  console.log("[Claude Blocker] playDing called, volume:", dingVolume);
-  if (dingVolume === 0) return; // Skip if muted
+  if (dingVolume === 0) return;
 
   try {
     const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -59,12 +59,53 @@ function playDing(): void {
   }
 }
 
+// Play a two-note "question" sound (rising notes to indicate attention needed)
+function playQuestionDing(): void {
+  if (dingVolume === 0) return;
+
+  try {
+    const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+
+    // First note (C5)
+    const osc1 = audioContext.createOscillator();
+    const gain1 = audioContext.createGain();
+    osc1.connect(gain1);
+    gain1.connect(audioContext.destination);
+    osc1.frequency.setValueAtTime(523.25, audioContext.currentTime);
+    osc1.type = "sine";
+    gain1.gain.setValueAtTime(0, audioContext.currentTime);
+    gain1.gain.linearRampToValueAtTime(dingVolume, audioContext.currentTime + 0.01);
+    gain1.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.15);
+    osc1.start(audioContext.currentTime);
+    osc1.stop(audioContext.currentTime + 0.15);
+
+    // Second note (E5) - slightly delayed
+    const osc2 = audioContext.createOscillator();
+    const gain2 = audioContext.createGain();
+    osc2.connect(gain2);
+    gain2.connect(audioContext.destination);
+    osc2.frequency.setValueAtTime(659.25, audioContext.currentTime + 0.12);
+    osc2.type = "sine";
+    gain2.gain.setValueAtTime(0, audioContext.currentTime + 0.12);
+    gain2.gain.linearRampToValueAtTime(dingVolume, audioContext.currentTime + 0.13);
+    gain2.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.4);
+    osc2.start(audioContext.currentTime + 0.12);
+    osc2.stop(audioContext.currentTime + 0.4);
+
+    // Clean up after both notes finish
+    osc2.onended = () => {
+      audioContext.close();
+    };
+  } catch {
+    // Audio not supported or blocked, fail silently
+  }
+}
+
 // Load volume setting from storage
 function loadVolume(): Promise<number> {
   return new Promise((resolve) => {
     chrome.storage.sync.get(["dingVolume"], (result) => {
       const volume = typeof result.dingVolume === "number" ? result.dingVolume : 0.3;
-      console.log("[Claude Blocker] Loaded volume from storage:", volume);
       resolve(volume);
     });
   });
@@ -431,11 +472,24 @@ function renderError(): void {
 
 // Handle state updates from service worker
 function handleState(state: PublicState): void {
-  // Play ding when Claude finishes working (transitions from working to idle)
-  if (previousWorking !== null && previousWorking > 0 && state.working === 0 && state.serverConnected) {
-    playDing();
+  // Play question ding when Claude starts waiting for input (has a question)
+  // This takes priority over the work complete ding since it requires user action
+  // Treat null as 0 (not waiting) for first-run detection
+  const wasWaiting = previousWaitingForInput ?? 0;
+  const wasWorking = previousWorking ?? 0;
+  const hasNewQuestion = wasWaiting === 0 && state.waitingForInput > 0;
+  const workJustFinished = wasWorking > 0 && state.working === 0;
+
+  if (state.serverConnected) {
+    if (hasNewQuestion) {
+      playQuestionDing();
+    } else if (workJustFinished) {
+      playDing();
+    }
   }
+
   previousWorking = state.working;
+  previousWaitingForInput = state.waitingForInput;
 
   lastKnownState = state;
 
