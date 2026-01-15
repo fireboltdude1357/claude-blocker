@@ -21,9 +21,13 @@ let shouldBeBlocked = false;
 let blockedDomains: string[] = [];
 let toastDismissed = false;
 let previousWorking: number | null = null;
+let dingVolume = 0.3; // Default volume (0-1)
 
 // Play a ding sound using Web Audio API
 function playDing(): void {
+  console.log("[Claude Blocker] playDing called, volume:", dingVolume);
+  if (dingVolume === 0) return; // Skip if muted
+
   try {
     const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
 
@@ -40,7 +44,7 @@ function playDing(): void {
 
     // Quick fade in and out for a clean ding
     gainNode.gain.setValueAtTime(0, audioContext.currentTime);
-    gainNode.gain.linearRampToValueAtTime(0.3, audioContext.currentTime + 0.01);
+    gainNode.gain.linearRampToValueAtTime(dingVolume, audioContext.currentTime + 0.01);
     gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
 
     oscillator.start(audioContext.currentTime);
@@ -53,6 +57,23 @@ function playDing(): void {
   } catch {
     // Audio not supported or blocked, fail silently
   }
+}
+
+// Load volume setting from storage
+function loadVolume(): Promise<number> {
+  return new Promise((resolve) => {
+    chrome.storage.sync.get(["dingVolume"], (result) => {
+      const volume = typeof result.dingVolume === "number" ? result.dingVolume : 0.3;
+      console.log("[Claude Blocker] Loaded volume from storage:", volume);
+      resolve(volume);
+    });
+  });
+}
+
+// Save volume setting to storage
+function saveVolume(volume: number): void {
+  dingVolume = volume;
+  chrome.storage.sync.set({ dingVolume: volume });
 }
 
 // Load domains from storage
@@ -103,6 +124,11 @@ function createModal(): void {
           <span id="status" style="color:#666;font-size:14px;font-family:Arial,Helvetica,sans-serif;">...</span>
         </div>
         <div id="hint" style="margin-top:24px;font-size:13px;color:#555;line-height:1.4;font-family:Arial,Helvetica,sans-serif;"></div>
+        <div id="volume-control" style="margin-top:20px;display:flex;align-items:center;justify-content:center;gap:10px;">
+          <span style="color:#666;font-size:12px;">🔈</span>
+          <input type="range" id="volume-slider" min="0" max="100" value="30" style="width:120px;height:4px;-webkit-appearance:none;appearance:none;background:#333;border-radius:2px;outline:none;cursor:pointer;" />
+          <span style="color:#666;font-size:12px;">🔊</span>
+        </div>
         <div style="display:flex;flex-direction:column;gap:12px;margin-top:24px;">
           <button id="meal-break-btn" style="all:initial;display:block;width:100%;padding:12px 24px;background:#2d4a3e;border:1px solid #3d6a4e;border-radius:8px;color:#8fbc8f;font-family:Arial,Helvetica,sans-serif;font-size:13px;cursor:pointer;transition:all 0.2s;text-align:center;box-sizing:border-box;">
             Take a break · 15 min
@@ -201,6 +227,23 @@ function createModal(): void {
         mealBreakBtn.style.background = "#2d4a3e";
         mealBreakBtn.style.color = "#8fbc8f";
       }
+    });
+  }
+
+  // Wire up volume slider
+  const volumeSlider = shadow.getElementById("volume-slider") as HTMLInputElement;
+  if (volumeSlider) {
+    // Set initial value from stored volume
+    volumeSlider.value = String(Math.round(dingVolume * 100));
+
+    volumeSlider.addEventListener("input", () => {
+      const newVolume = parseInt(volumeSlider.value, 10) / 100;
+      saveVolume(newVolume);
+    });
+
+    // Play a test ding on mouseup so user can hear the volume
+    volumeSlider.addEventListener("change", () => {
+      playDing();
     });
   }
 
@@ -454,6 +497,7 @@ chrome.runtime.onMessage.addListener((message) => {
 // Initialize
 async function init(): Promise<void> {
   blockedDomains = await loadDomains();
+  dingVolume = await loadVolume();
 
   if (isBlockedDomain()) {
     setupMutationObserver();

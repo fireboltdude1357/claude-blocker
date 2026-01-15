@@ -42,6 +42,8 @@ const mealBreakBtn = document.getElementById("meal-break-btn") as HTMLButtonElem
 const mealBreakText = document.getElementById("meal-break-text") as HTMLElement;
 const mealBreakStatusEl = document.getElementById("meal-break-status") as HTMLElement;
 const mealBreakLimitInput = document.getElementById("meal-break-limit") as HTMLInputElement;
+const volumeSlider = document.getElementById("volume-slider") as HTMLInputElement;
+const volumeValue = document.getElementById("volume-value") as HTMLElement;
 
 let bypassCountdown: ReturnType<typeof setInterval> | null = null;
 let mealBreakCountdown: ReturnType<typeof setInterval> | null = null;
@@ -329,6 +331,27 @@ mealBreakLimitInput.addEventListener("change", () => {
   }
 });
 
+// Volume slider
+function loadVolume(): void {
+  chrome.storage.sync.get(["dingVolume"], (result) => {
+    const volume = typeof result.dingVolume === "number" ? result.dingVolume : 0.3;
+    const percentage = Math.round(volume * 100);
+    volumeSlider.value = String(percentage);
+    volumeValue.textContent = `${percentage}%`;
+  });
+}
+
+function updateVolumeDisplay(): void {
+  const percentage = parseInt(volumeSlider.value, 10);
+  volumeValue.textContent = `${percentage}%`;
+}
+
+volumeSlider.addEventListener("input", () => {
+  updateVolumeDisplay();
+  const volume = parseInt(volumeSlider.value, 10) / 100;
+  chrome.storage.sync.set({ dingVolume: volume });
+});
+
 // Listen for state broadcasts
 chrome.runtime.onMessage.addListener((message) => {
   if (message.type === "STATE") {
@@ -341,6 +364,7 @@ async function init(): Promise<void> {
   currentDomains = await loadDomains();
   renderDomains();
   refreshState();
+  loadVolume();
 }
 
 init();

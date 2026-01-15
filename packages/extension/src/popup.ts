@@ -15,6 +15,7 @@ const workingEl = document.getElementById("working") as HTMLElement;
 const blockBadge = document.getElementById("block-badge") as HTMLElement;
 const blockStatus = document.getElementById("block-status") as HTMLElement;
 const settingsBtn = document.getElementById("settings-btn") as HTMLButtonElement;
+const volumeSlider = document.getElementById("volume-slider") as HTMLInputElement;
 
 function updateUI(state: PopupState): void {
   // Status indicator
@@ -57,6 +58,21 @@ function refreshState(): void {
 settingsBtn.addEventListener("click", () => {
   chrome.runtime.openOptionsPage();
 });
+
+// Volume slider
+function loadVolume(): void {
+  chrome.storage.sync.get(["dingVolume"], (result) => {
+    const volume = typeof result.dingVolume === "number" ? result.dingVolume : 0.3;
+    volumeSlider.value = String(Math.round(volume * 100));
+  });
+}
+
+volumeSlider.addEventListener("input", () => {
+  const volume = parseInt(volumeSlider.value, 10) / 100;
+  chrome.storage.sync.set({ dingVolume: volume });
+});
+
+loadVolume();
 
 chrome.runtime.onMessage.addListener((message) => {
   if (message.type === "STATE") {
